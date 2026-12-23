@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Lumen Engine — Cross-Platform Rust &amp; WebGPU Lighting Suite</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <canvas id="lumen-canvas"></canvas>
+
+  <!-- Loading / Status Banner -->
+  <div id="boot-overlay" class="boot-overlay">
+    <div class="boot-card">
+      <div class="boot-logo">LUMEN</div>
+      <div id="boot-status" class="boot-status">Initializing Rust + WebGPU Engine…</div>
+      <div class="boot-sub">Auto-detecting GPU tier &amp; compiling WGSL shaders</div>
+    </div>
+  </div>
+
+  <!-- Top Telemetry Bar -->
+  <header class="hud-top">
+    <div class="brand-pill">
+      <span class="brand-dot"></span>
+      <span class="brand-title">LUMEN</span>
+      <span id="backend-badge" class="badge">WebGPU</span>
+      <span id="tier-badge" class="badge badge-gold">Probing…</span>
+    </div>
+
+    <div class="metrics-pill">
+      <div class="metric">
+        <span class="metric-label">FPS</span>
+        <span id="stat-fps" class="metric-val">--</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">FRAME</span>
+        <span id="stat-ms" class="metric-val">-- ms</span>
+      </div>
+      <div class="metric hide-mobile">
+        <span class="metric-label">RES</span>
+        <span id="stat-res" class="metric-val">--</span>
+      </div>
+      <div class="metric hide-mobile">
+        <span class="metric-label">TRIS / BVH</span>
+        <span id="stat-tris" class="metric-val">--</span>
+      </div>
+      <canvas id="fps-spark" width="76" height="22" class="sparkline hide-mobile"></canvas>
+    </div>
+
+    <div class="top-actions">
+      <button id="btn-reset-cam" class="icon-btn" title="Reset Camera (R)">Reset</button>
+      <button id="btn-toggle-panel" class="icon-btn primary-btn" title="Toggle Graphics Suite">Controls</button>
+    </div>
+  </header>
+
+  <!-- Collapsible Graphics Suite Drawer -->
+  <aside id="control-panel" class="panel">
+    <div class="panel-header">
+      <div>
+        <h2>Graphics Suite</h2>
+        <div id="adapter-name" class="adapter-sub">Detecting GPU…</div>
+      </div>
+      <button id="btn-close-panel" class="close-btn" aria-label="Close">×</button>
+    </div>
+
+    <div id="fallback-banner" class="fallback-banner hidden"></div>
+
+    <!-- Quality Tier Presets -->
+    <section class="section">
+      <div class="section-title">Quality Preset (Real ↔ Cheap Fakes)</div>
+      <div class="preset-grid" id="preset-grid">
+        <button data-preset="Potato" class="preset-btn">Potato<span>Fake FX</span></button>
+        <button data-preset="Low" class="preset-btn">Low<span>Mobile</span></button>
+        <button data-preset="Medium" class="preset-btn">Medium<span>SSAO+GR</span></button>
+        <button data-preset="High" class="preset-btn">High<span>GTAO+SSR</span></button>
+        <button data-preset="Ultra" class="preset-btn">Ultra<span>Full Res</span></button>
+        <button data-preset="RayTraced" class="preset-btn preset-rt">RayTraced<span>BVH RT</span></button>
+      </div>
+    </section>
+
+    <!-- Pipeline & Scalability -->
+    <details class="accordion" open>
+      <summary>Pipeline, Culling &amp; Dynamic Resolution</summary>
+      <div class="controls-body">
+        <label class="row">
+          <span>Pipeline Path</span>
+          <select id="cfg-pipeline_path">
+            <option value="Auto">Auto</option>
+            <option value="Deferred">Deferred G-Buffer</option>
+            <option value="Forward">Forward Single-Pass (Mobile)</option>
+          </select>
+        </label>
+        <label class="row-slider">
+          <div class="row-head"><span>Render Scale</span><span id="val-render_scale">100%</span></div>
+          <input id="cfg-render_scale" type="range" min="0.35" max="1.0" step="0.05" value="1.0" />
+        </label>
+        <label class="row-check">
+          <input id="cfg-drs_enabled" type="checkbox" />
+          <span>Dynamic Resolution Scaling (DRS)</span>
+        </label>
+        <label class="row-slider">
+          <div class="row-head"><span>DRS Target FPS</span><span id="val-drs_target_fps">60</span></div>
+          <input id="cfg-drs_target_fps" type="range" min="30" max="120" step="10" value="60" />
+        </label>
+        <label class="row-check">
+          <input id="cfg-gpu_culling" type="checkbox" />
+          <span>GPU Compute Frustum Culling</span>
+        </label>
+        <label class="row-check">
+          <input id="cfg-hi_z_occlusion" type="checkbox" />
+          <span>Hi-Z Depth Pyramid Occlusion</span>
+        </label>
+      </div>
+    </details>
+
+    <!-- Lighting, Shadows, AO, GI & Reflections -->
+    <details class="accordion" open>
+      <summary>Lighting, Shadows, AO &amp; Raytracing</summary>
+      <div class="controls-body">
+        <label class="row">
+          <span>Shadows</span>
+          <select id="cfg-shadow_mode">
+            <option value="Off">Off</option>
+            <option value="FakeAnalytical">Fake Analytical (0-Pass)</option>
+            <option value="Pcf1Cascade">1-Cascade PCF (Low)</option>
+            <option value="Pcf2Cascade">2-Cascade Rotated PCF</option>
+            <option value="Pcss4Cascade">4-Cascade Contact PCSS</option>
+            <option value="RayTracedBvh">Compute BVH RT Soft Shadows</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Shadow Map Res</span>
+          <select id="cfg-shadow_resolution">
+            <option value="512">512 px</option>
+            <option value="1024">1024 px</option>
+            <option value="2048">2048 px</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Ambient Occlusion</span>
+          <select id="cfg-ao_mode">
+            <option value="Off">Off</option>
+            <option value="FakeAnalytical">Fake Cavity + Ground Contact</option>
+            <option value="SsaoHalfRes">SSAO (Half-Res)</option>
+            <option value="GtaoHalfRes">GTAO Horizon (Half-Res)</option>
+            <option value="GtaoFullRes">GTAO Horizon (Full-Res)</option>
+          </select>
+        </label>
+        <label class="row-slider">
+          <div class="row-head"><span>AO Intensity</span><span id="val-ao_intensity">1.15</span></div>
+          <input id="cfg-ao_intensity" type="range" min="0.0" max="2.0" step="0.05" value="1.15" />
+        </label>
+        <label class="row-check">
+          <input id="cfg-multi_bounce_ao" type="checkbox" />
+          <span>Multi-Bounce AO (Jimenez)</span>
+        </label>
+        <label class="row">
+          <span>Global Illumination</span>
+          <select id="cfg-gi_mode">
+            <option value="FakeShHemisphere">Fake SH L2 + Room Bounce</option>
+            <option value="Ssgi">Screen-Space GI (SSGI)</option>
+            <option value="RayTracedBvh1Bounce">Compute BVH RT 1-Bounce GI</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Reflections</span>
+          <select id="cfg-reflection_mode">
+            <option value="FakeFresnelMatCap">Fake Fresnel / Horizon MatCap</option>
+            <option value="AnalyticalSkyIbl">Analytical Sky Split-Sum IBL</option>
+            <option value="SsrHiZ">Hi-Z Screen-Space Reflections</option>
+            <option value="RayTracedBvh">Compute BVH RT Reflections</option>
+          </select>
+        </label>
+        <label class="row-slider">
+          <div class="row-head"><span>SVGF À-Trous Passes</span><span id="val-rt_denoiser_iterations">2</span></div>
+          <input id="cfg-rt_denoiser_iterations" type="range" min="0" max="4" step="1" value="2" />
+        </label>
+      </div>
+    </details>
+
+    <!-- Volumetrics, God Rays & Sun -->
+    <details class="accordion" open>
+      <summary>God Rays, Volumetrics &amp; Sun</summary>
+      <div class="controls-body">
+        <label class="row">
+          <span>Sky Atmosphere</span>
+          <select id="cfg-sky_mode">
+            <option value="FastAnalytical">Fast Analytical Gradient</option>
+            <option value="PhysicalRayleighMie">Physical Rayleigh + Mie + Ozone</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>God Rays / Volumetrics</span>
+          <select id="cfg-volumetric_mode">
+            <option value="Off">Off</option>
+            <option value="FakeHaloAerial">Fake Mie Halo + Aerial Fog</option>
+            <option value="ScreenSpaceGodRays">Screen-Space Radial God Rays</option>
+            <option value="TemporalRaymarched">Temporal Raymarched Shafts</option>
+          </select>
+        </label>
+        <label class="row-slider">
+          <div class="row-head"><span>Volumetric Density</span><span id="val-volumetric_density">0.72</span></div>
+          <input id="cfg-volumetric_density" type="range" min="0.0" max="1.6" step="0.04" value="0.72" />
+        </label>
+        <label class="row-slider">
+          <div class="row-head"><span>Mie Anisotropy (g)</span><span id="val-volumetric_anisotropy">0.78</span></div>
+          <input id="cfg-volumetric_anisotropy" type="range" min="0.1" max="0.92" step="0.02" value="0.78" />
+        </label>
+        <label class="row-slider">
+          <div class="row-head"><span>Sun Azimuth</span><span id="val-sun_az">38°</span></div>
+          <input id="sun-azimuth" type="range" min="0" max="360" step="1" value="38" />
+        </label>
+        <label class="row-slider">
+          <div class="row-head"><span>Sun Elevation</span><span id="val-sun_el">26°</span></div>
+          <input id="sun-elevation" type="range" min="-2" max="85" step="1" value="26" />
+        </label>
+        <label class="row-check">
+          <input id="sun-animate" type="checkbox" />
+          <span>Animate Time-of-Day Cycle</span>
+        </label>
+        <label class="row-check">
+          <input id="cam-auto-orbit" type="checkbox" />
+          <span>Auto-Orbit Camera</span>
+        </label>
+      </div>
+    </details>
+
+    <!-- Post-Processing & Debug Inspector -->
+    <details class="accordion">
+      <summary>Post-Processing, AA &amp; Buffer Inspector</summary>
+      <div class="controls-body">
+        <label class="row">
+          <span>Anti-Aliasing</span>
+          <select id="cfg-aa_mode">
+            <option value="None">None</option>
+            <option value="Fxaa">FXAA 3.11</option>
+            <option value="Taa">TAA (Catmull-Rom + YCoCg)</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Bloom</span>
+          <select id="cfg-bloom_mode">
+            <option value="Off">Off</option>
+            <option value="Fast2Mip">Fast 2-Mip Glow</option>
+            <option value="KarisDualKawase">Karis 13-Tap Dual-Kawase</option>
+          </select>
+        </label>
+        <label class="row-slider">
+          <div class="row-head"><span>Bloom Intensity</span><span id="val-bloom_intensity">0.30</span></div>
+          <input id="cfg-bloom_intensity" type="range" min="0.0" max="1.0" step="0.02" value="0.30" />
+        </label>
+        <label class="row">
+          <span>Tone Mapping</span>
+          <select id="cfg-tonemap_mode">
+            <option value="AgX">AgX Filmic (Modern Gold)</option>
+            <option value="AcesFilmic">ACES Filmic</option>
+            <option value="PbrNeutral">Khronos PBR Neutral</option>
+            <option value="Reinhard">Reinhard Extended</option>
+          </select>
+        </label>
+        <label class="row-slider">
+          <div class="row-head"><span>Exposure</span><span id="val-exposure">1.05</span></div>
+          <input id="cfg-exposure" type="range" min="0.3" max="2.5" step="0.05" value="1.05" />
+        </label>
+        <label class="row-check">
+          <input id="cfg-auto_exposure" type="checkbox" />
+          <span>Auto-Exposure Adaptation</span>
+        </label>
+        <label class="row-slider">
+          <div class="row-head"><span>RCAS Sharpening</span><span id="val-sharpening">0.30</span></div>
+          <input id="cfg-sharpening" type="range" min="0.0" max="1.0" step="0.05" value="0.30" />
+        </label>
+        <label class="row">
+          <span>Debug Buffer View</span>
+          <select id="cfg-debug_view">
+            <option value="Final">Final Lit Scene</option>
+            <option value="Albedo">G-Buffer Albedo</option>
+            <option value="Normals">World Normals</option>
+            <option value="RoughnessMetallic">Roughness / Metallic / CC</option>
+            <option value="Depth">Linearized Reversed-Z Depth</option>
+            <option value="AmbientOcclusion">Ambient Occlusion</option>
+            <option value="Reflections">Specular Reflections</option>
+            <option value="IndirectGi">Indirect Diffuse GI</option>
+            <option value="Volumetrics">Volumetric God Rays</option>
+            <option value="MotionVectors">Motion Vectors</option>
+            <option value="ShadowCascades">CSM Shadow Cascades</option>
+          </select>
+        </label>
+      </div>
+    </details>
+
+    <!-- Live Compiled RenderGraph -->
+    <details class="accordion">
+      <summary>Active Render Graph Passes</summary>
+      <div id="render-graph-list" class="pass-list"></div>
+    </details>
+  </aside>
+
+  <footer class="hud-hint">
+    Drag: Orbit · Right-Drag: Pan · Scroll / Pinch: Zoom · WASD/QE: Move · Keys 1–6: Presets
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

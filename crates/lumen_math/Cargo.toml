@@ -1,0 +1,10 @@
+[package]
+name = "lumen_math"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bytemuck.workspace = true
+glam.workspace = true
+serde.workspace = true

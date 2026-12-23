@@ -1,0 +1,27 @@
+[package]
+name = "lumen_app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "lumen_app"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "lumen_app"
+path = "src/main.rs"
+
+[dependencies]
+env_logger.workspace = true
+glam.workspace = true
+log.workspace = true
+lumen_core.workspace = true
+lumen_render.workspace = true
+png.workspace = true
+pollster.workspace = true
+winit.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { workspace = true, features = ["android-game-activity"] }
+android_logger = "0.14"

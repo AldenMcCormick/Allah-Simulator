@@ -1,0 +1,6 @@
+/target
+/web/pkg
+**/*.rs.bk
+.DS_Store
+*.png
+!docs/*.png
