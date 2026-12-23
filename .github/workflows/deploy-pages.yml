@@ -1,0 +1,65 @@
+name: Deploy Lumen Engine to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (wasm32-unknown-unknown)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "wasm32-pages"
+
+      - name: Install wasm-bindgen-cli (matching Cargo.lock)
+        run: |
+          WBG_VER=$(python3 -c '
+          import re
+          text = open("Cargo.lock").read()
+          m = re.search(r"name = \"wasm-bindgen\"\nversion = \"([^\"]+)\"", text)
+          print(m.group(1) if m else "0.2.130")
+          ')
+          echo "Installing wasm-bindgen-cli $WBG_VER"
+          cargo install wasm-bindgen-cli --version "$WBG_VER" --locked
+
+      - name: Build lumen_web WASM bundle
+        run: |
+          cargo build --release --target wasm32-unknown-unknown -p lumen_web
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/lumen_web.wasm
+          touch web/.nojekyll
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
